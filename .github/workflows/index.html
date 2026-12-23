@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIM Sekolah — Multi-DB Supabase</title>
+  <style>
+    :root {
+      --bg: #fdf7fb;
+      --card: #ffffff;
+      --accent: #7c3aed;
+      --accent-soft: #ede9fe;
+      --pink: #fce7f3;
+      --blue: #e0f2fe;
+      --yellow: #fef9c3;
+      --green-bg: #dcfce7;
+      --green-text: #166534;
+      --red-bg: #fee2e2;
+      --red-text: #991b1b;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #f1e7f6;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: linear-gradient(135deg, #fdf7fb 0%, #f5f3ff 50%, #f0f9ff 100%);
+      color: var(--text);
+      margin: 0;
+      padding: 1.5rem 1rem 3rem;
+      min-height: 100vh;
+    }
+
+    .wrap {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: grid;
+      gap: 1.15rem;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.25rem 1.4rem;
+      box-shadow: 0 8px 24px rgba(124, 58, 237, 0.06);
+    }
+
+    .hero {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    h1 {
+      margin: 0 0 0.35rem;
+      font-size: 1.5rem;
+      color: #4c1d95;
+    }
+
+    h2 {
+      margin: 0 0 0.85rem;
+      font-size: 1.1rem;
+      color: #374151;
+    }
+
+    .arch-flow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+      margin-top: 0.5rem;
+      font-size: 0.8rem;
+    }
+
+    .chip {
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .chip-pink { background: var(--pink); color: #9d174d; }
+    .chip-purple { background: var(--accent-soft); color: #5b21b6; }
+    .chip-blue { background: var(--blue); color: #075985; }
+    .chip-yellow { background: var(--yellow); color: #854d0e; }
+    .chip-green { background: var(--green-bg); color: var(--green-text); }
+    .chip-red { background: var(--red-bg); color: var(--red-text); }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+    }
+
+    .btn, .btn-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.6rem 0.95rem;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      border: 0;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+
+    .btn:hover, .btn-link:hover { opacity: 0.92; transform: translateY(-1px); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-secondary { background: var(--accent-soft); color: #5b21b6; }
+    .btn-danger { background: var(--red-bg); color: var(--red-text); padding: 0.3rem 0.55rem; font-size: 0.78rem; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.9rem;
+    }
+
+    .kpi-card {
+      border-radius: 14px;
+      padding: 1rem 1.2rem;
+      border: 1px solid var(--border);
+    }
+
+    .kpi-1 { background: #fdf2f8; }
+    .kpi-2 { background: #f5f3ff; }
+    .kpi-3 { background: #f0f9ff; }
+    .kpi-4 { background: #fefce8; }
+
+    .kpi-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .kpi-value {
+      font-size: 1.65rem;
+      font-weight: 800;
+      color: #1f2937;
+      margin-top: 0.25rem;
+    }
+
+    .kpi-sub {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #374151;
+      margin-top: 0.35rem;
+    }
+
+    .alert {
+      display: none;
+      padding: 0.85rem 1rem;
+      border-radius: 12px;
+      background: var(--red-bg);
+      color: var(--red-text);
+      font-size: 0.88rem;
+      border: 1px solid #fecaca;
+    }
+
+    .alert.show { display: block; }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.65rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .section-head h2 { margin: 0; }
+
+    .row-form {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr 0.9fr 1.4fr auto;
+      gap: 0.6rem;
+      margin-bottom: 1rem;
+    }
+
+    @media (max-width: 780px) {
+      .row-form { grid-template-columns: 1fr; }
+    }
+
+    select, input {
+      padding: 0.58rem 0.75rem;
+      border-radius: 10px;
+      border: 1px solid #ddd6fe;
+      font-size: 0.88rem;
+      background: #fff;
+      color: var(--text);
+      width: 100%;
+    }
+
+    select:focus, input:focus {
+      outline: 2px solid #c4b5fd;
+      border-color: var(--accent);
+    }
+
+    .search-input {
+      max-width: 280px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      min-width: 560px;
+    }
+
+    th, td {
+      padding: 0.68rem 0.65rem;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    th {
+      background: #faf5ff;
+      color: #5b21b6;
+      font-weight: 700;
+      font-size: 0.82rem;
+    }
+
+    .empty {
+      color: var(--muted);
+      text-align: center;
+      padding: 1.2rem;
+      font-style: italic;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card hero">
+      <div>
+        <h1>SIM Sekolah — Aang Senior High School</h1>
+        <div class="muted">Arsitektur Multi-Database Supabase (Pull Data lintas server tanpa Apps Script)</div>
+        <div class="arch-flow">
+          <span class="chip chip-pink">remote-pusat-db (Dapodik)</span>
+          <span>→</span>
+          <span class="chip chip-yellow">GitHub Actions Sync</span>
+          <span>→</span>
+          <span class="chip chip-purple">main-sekolah-db</span>
+          <span>→</span>
+          <span class="chip chip-blue">GitHub Pages</span>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="btnRefresh" class="btn btn-secondary" type="button">Refresh Data</button>
+        <a class="btn-link btn-primary" href="https://github.com/aangproject515-netizen/aangseniorhighschool/actions" target="_blank" rel="noopener">
+          Trigger Sync di Actions ↗
+        </a>
+      </div>
+    </div>
+
+    <div id="errorBox" class="alert" role="alert"></div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card kpi-1">
+        <div class="kpi-label">Siswa Tersinkron</div>
+        <div id="kpiSiswa" class="kpi-value">0</div>
+      </div>
+      <div class="kpi-card kpi-2">
+        <div class="kpi-label">Hadir Hari Ini</div>
+        <div id="kpiHadir" class="kpi-value">0</div>
+      </div>
+      <div class="kpi-card kpi-3">
+        <div class="kpi-label">Izin / Sakit / Alpa Hari Ini</div>
+        <div id="kpiNonHadir" class="kpi-value">0</div>
+      </div>
+      <div class="kpi-card kpi-4">
+        <div class="kpi-label">Sinkronisasi Terakhir</div>
+        <div id="kpiSync" class="kpi-sub">Belum ada</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-head">
+        <h2>Data Siswa (Hasil Pull dari Server Pusat)</h2>
+        <input id="searchSiswa" class="search-input" type="search" placeholder="Cari NISN, nama, asal sekolah..." />
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>NISN</th>
+              <th>Nama Lengkap</th>
+              <th>Asal Sekolah</th>
+              <th>Tingkat</th>
+              <th>Status Pusat</th>
+              <th>Sumber Server</th>
+              <th>Waktu Sync</th>
+            </tr>
+          </thead>
+          <tbody id="siswaBody">
+            <tr><td colspan="7" class="empty">Memuat data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Absensi Harian (Database Lokal Sekolah)</h2>
+      <form id="absenForm" class="row-form">
+        <select id="nisnSelect" required>
+          <option value="">-- Pilih Siswa --</option>
+        </select>
+        <input type="date" id="tanggalInput" required />
+        <select id="statusInput" required>
+          <option value="HADIR">HADIR</option>
+          <option value="IZIN">IZIN</option>
+          <option value="SAKIT">SAKIT</option>
+          <option value="ALPA">ALPA</option>
+        </select>
+        <input type="text" id="ketInput" placeholder="Keterangan (opsional)" />
+        <button class="btn btn-primary" type="submit">Simpan</button>
+      </form>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tanggal</th>
+              <th>NISN</th>
+              <th>Nama Siswa</th>
+              <th>Status</th>
+              <th>Keterangan</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="absenBody">
+            <tr><td colspan="6" class="empty">Memuat data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Log Sinkronisasi Lintas Database</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Waktu</th>
+              <th>Server Sumber</th>
+              <th>Server Target</th>
+              <th>Jumlah Baris</th>
+              <th>Status</th>
+              <th>Catatan</th>
+            </tr>
+          </thead>
+          <tbody id="logBody">
+            <tr><td colspan="6" class="empty">Memuat data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+    const MAIN_URL = 'https://aubhetansizkgxvixgcr.supabase.co';
+    const MAIN_PUBLISHABLE_KEY = 'sb_publishable_vWdxox1Xg4Bm7TAlQjqU5A_ro9OIaN4';
+    const supabase = createClient(MAIN_URL, MAIN_PUBLISHABLE_KEY);
+
+    let allSiswa = [];
+    const siswaMap = new Map();
+
+    function getLocalToday() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function escapeHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatDateTime(iso) {
+      if (!iso) return '-';
+      return new Date(iso).toLocaleString('id-ID', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      });
+    }
+
+    function showError(msg) {
+      const box = document.getElementById('errorBox');
+      if (!msg) {
+        box.textContent = '';
+        box.classList.remove('show');
+        return;
+      }
+      box.textContent = msg;
+      box.classList.add('show');
+    }
+
+    function statusChip(status) {
+      const cls = {
+        HADIR: 'chip-green',
+        IZIN: 'chip-blue',
+        SAKIT: 'chip-yellow',
+        ALPA: 'chip-red',
+        AKTIF: 'chip-green',
+        SUCCESS: 'chip-green',
+      }[status] || 'chip-purple';
+      return `<span class="chip ${cls}">${escapeHtml(status)}</span>`;
+    }
+
+    function renderSiswa() {
+      const q = document.getElementById('searchSiswa').value.trim().toLowerCase();
+      const filtered = !q
+        ? allSiswa
+        : allSiswa.filter((s) =>
+            [s.nisn, s.nama_lengkap, s.asal_sekolah, s.tingkat]
+              .some((v) => String(v ?? '').toLowerCase().includes(q))
+          );
+
+      const tbody = document.getElementById('siswaBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = allSiswa.length === 0
+          ? `<tr><td colspan="7" class="empty">Belum ada data siswa tersinkron. Klik "Trigger Sync di Actions" lalu jalankan workflow.</td></tr>`
+          : `<tr><td colspan="7" class="empty">Tidak ada siswa yang cocok dengan pencarian.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((s) => `
+        <tr>
+          <td><code>${escapeHtml(s.nisn)}</code></td>
+          <td><strong>${escapeHtml(s.nama_lengkap)}</strong></td>
+          <td>${escapeHtml(s.asal_sekolah || '-')}</td>
+          <td>${escapeHtml(s.tingkat)}</td>
+          <td>${statusChip(s.status_pusat)}</td>
+          <td><span class="chip chip-pink">${escapeHtml(s.source_server)}</span></td>
+          <td class="muted">${escapeHtml(formatDateTime(s.synced_at))}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function refreshAll() {
+      showError('');
+      const today = getLocalToday();
+
+      const [siswaRes, absenRes, logRes] = await Promise.all([
+        supabase.from('synced_siswa').select('*').order('nisn', { ascending: true }),
+        supabase.from('absensi_harian').select('*').order('tanggal', { ascending: false }).order('id', { ascending: false }).limit(50),
+        supabase.from('sync_logs').select('*').order('created_at', { ascending: false }).limit(15),
+      ]);
+
+      const firstError = siswaRes.error || absenRes.error || logRes.error;
+      if (firstError) {
+        showError(`Gagal memuat data dari Supabase: ${firstError.message}`);
+      }
+
+      allSiswa = siswaRes.data || [];
+      const listAbsen = absenRes.data || [];
+      const listLogs = logRes.data || [];
+
+      siswaMap.clear();
+      allSiswa.forEach((s) => siswaMap.set(s.nisn, s.nama_lengkap));
+
+      const todayAbsen = listAbsen.filter((a) => a.tanggal === today);
+      const hadirCount = todayAbsen.filter((a) => a.status === 'HADIR').length;
+      const nonHadirCount = todayAbsen.filter((a) => a.status !== 'HADIR').length;
+
+      document.getElementById('kpiSiswa').textContent = allSiswa.length;
+      document.getElementById('kpiHadir').textContent = hadirCount;
+      document.getElementById('kpiNonHadir').textContent = nonHadirCount;
+      document.getElementById('kpiSync').textContent = listLogs[0]
+        ? formatDateTime(listLogs[0].created_at)
+        : 'Belum ada';
+
+      const select = document.getElementById('nisnSelect');
+      const prevVal = select.value;
+      select.innerHTML = allSiswa.length
+        ? allSiswa.map((s) => `<option value="${escapeHtml(s.nisn)}">${escapeHtml(s.nisn)} — ${escapeHtml(s.nama_lengkap)}</option>`).join('')
+        : `<option value="">(Jalankan Sync dulu)</option>`;
+      if (prevVal && siswaMap.has(prevVal)) select.value = prevVal;
+
+      renderSiswa();
+
+      const absenBody = document.getElementById('absenBody');
+      absenBody.innerHTML = listAbsen.length
+        ? listAbsen.map((a) => `
+            <tr>
+              <td>${escapeHtml(a.tanggal)}</td>
+              <td><code>${escapeHtml(a.nisn)}</code></td>
+              <td>${escapeHtml(siswaMap.get(a.nisn) || '-')}</td>
+              <td>${statusChip(a.status)}</td>
+              <td>${escapeHtml(a.keterangan || '-')}</td>
+              <td><button class="btn btn-danger" type="button" data-delete-id="${escapeHtml(a.id)}">Hapus</button></td>
+            </tr>
+          `).join('')
+        : `<tr><td colspan="6" class="empty">Belum ada catatan absensi.</td></tr>`;
+
+      const logBody = document.getElementById('logBody');
+      logBody.innerHTML = listLogs.length
+        ? listLogs.map((l) => `
+            <tr>
+              <td class="muted">${escapeHtml(formatDateTime(l.created_at))}</td>
+              <td><span class="chip chip-pink">${escapeHtml(l.source_db)}</span></td>
+              <td><span class="chip chip-purple">${escapeHtml(l.target_db)}</span></td>
+              <td><strong>${escapeHtml(l.rows_synced)}</strong></td>
+              <td>${statusChip(l.status)}</td>
+              <td>${escapeHtml(l.notes || '-')}</td>
+            </tr>
+          `).join('')
+        : `<tr><td colspan="6" class="empty">Belum ada riwayat sinkronisasi.</td></tr>`;
+    }
+
+    document.getElementById('tanggalInput').value = getLocalToday();
+    document.getElementById('searchSiswa').addEventListener('input', renderSiswa);
+    document.getElementById('btnRefresh').addEventListener('click', refreshAll);
+
+    document.getElementById('absenForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showError('');
+      const nisn = document.getElementById('nisnSelect').value;
+      if (!nisn) {
+        showError('Data siswa belum tersedia. Jalankan sync dulu di GitHub Actions.');
+        return;
+      }
+
+      const payload = {
+        nisn,
+        tanggal: document.getElementById('tanggalInput').value,
+        status: document.getElementById('statusInput').value,
+        keterangan: document.getElementById('ketInput').value.trim() || null,
+      };
+
+      const { error } = await supabase
+        .from('absensi_harian')
+        .upsert(payload, { onConflict: 'nisn,tanggal' });
+
+      if (error) {
+        showError(`Gagal simpan absensi: ${error.message}`);
+        return;
+      }
+
+      document.getElementById('ketInput').value = '';
+      await refreshAll();
+    });
+
+    document.getElementById('absenBody').addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-delete-id]');
+      if (!btn) return;
+      showError('');
+      const id = btn.getAttribute('data-delete-id');
+      const { error } = await supabase.from('absensi_harian').delete().eq('id', id);
+      if (error) {
+        showError(`Gagal menghapus absensi: ${error.message}`);
+        return;
+      }
+      await refreshAll();
+    });
+
+    refreshAll();
+  </script>
+</body>
+</html>
