@@ -1,0 +1,104 @@
+name: Sync Dapodik to SIM Sekolah
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tarik data dari remote-pusat-db ke main-sekolah-db
+        env:
+          REMOTE_URL: ${{ secrets.REMOTE_SUPABASE_URL }}
+          REMOTE_KEY: ${{ secrets.REMOTE_SERVICE_ROLE_KEY }}
+          MAIN_URL: ${{ secrets.MAIN_SUPABASE_URL }}
+          MAIN_KEY: ${{ secrets.MAIN_SERVICE_ROLE_KEY }}
+        run: |
+          node << 'EOF'
+          (async () => {
+            const cleanUrl = (u) => (u || '').trim().replace(/\/+$/, '').replace(/\/rest\/v1$/i, '');
+            const remoteUrl = cleanUrl(process.env.REMOTE_URL);
+            const remoteKey = (process.env.REMOTE_KEY || '').trim();
+            const mainUrl = cleanUrl(process.env.MAIN_URL);
+            const mainKey = (process.env.MAIN_KEY || '').trim();
+
+            if (!remoteUrl || !remoteKey || !mainUrl || !mainKey) {
+              throw new Error('Ada GitHub Secret yang masih kosong. Cek lagi 4 secret di Settings > Actions.');
+            }
+
+            const makeHeaders = (key, extra = {}) => ({
+              apikey: key,
+              ...(key.startsWith('eyJ') ? { Authorization: `Bearer ${key}` } : {}),
+              ...extra,
+            });
+
+            console.log('1) Membaca dapodik_siswa dari remote-pusat-db...');
+            const res = await fetch(`${remoteUrl}/rest/v1/dapodik_siswa?select=*`, {
+              headers: makeHeaders(remoteKey),
+            });
+
+            if (!res.ok) {
+              const errText = await res.text();
+              throw new Error(`Gagal baca remote-pusat-db (${res.status}): ${errText}`);
+            }
+
+            const rows = await res.json();
+            console.log(`Ditemukan ${rows.length} baris siswa di remote-pusat-db.`);
+
+            const now = new Date().toISOString();
+            const payload = rows.map((r) => ({
+              nisn: r.nisn,
+              nama_lengkap: r.nama_lengkap,
+              asal_sekolah: r.asal_sekolah ?? null,
+              tingkat: r.tingkat,
+              status_pusat: r.status_pusat ?? 'AKTIF',
+              source_server: 'remote-pusat-db',
+              synced_at: now,
+            }));
+
+            if (payload.length > 0) {
+              console.log('2) Menyimpan (upsert) ke synced_siswa di main-sekolah-db...');
+              const up = await fetch(`${mainUrl}/rest/v1/synced_siswa?on_conflict=nisn`, {
+                method: 'POST',
+                headers: makeHeaders(mainKey, {
+                  'Content-Type': 'application/json',
+                  Prefer: 'resolution=merge-duplicates,return=minimal',
+                }),
+                body: JSON.stringify(payload),
+              });
+
+              if (!up.ok) {
+                const errText = await up.text();
+                throw new Error(`Gagal upsert ke main-sekolah-db (${up.status}): ${errText}`);
+              }
+            }
+
+            console.log('3) Mencatat riwayat ke sync_logs...');
+            const logRes = await fetch(`${mainUrl}/rest/v1/sync_logs`, {
+              method: 'POST',
+              headers: makeHeaders(mainKey, {
+                'Content-Type': 'application/json',
+                Prefer: 'return=minimal',
+              }),
+              body: JSON.stringify({
+                source_db: 'remote-pusat-db',
+                target_db: 'main-sekolah-db',
+                rows_synced: payload.length,
+                status: 'SUCCESS',
+                notes: `Pull sync via GitHub Actions (${payload.length} siswa)`,
+              }),
+            });
+
+            if (!logRes.ok) {
+              const errText = await logRes.text();
+              throw new Error(`Gagal catat sync_logs (${logRes.status}): ${errText}`);
+            }
+
+            console.log(`SELESAI! Berhasil sinkronisasi ${payload.length} data siswa.`);
+          })().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          EOF
