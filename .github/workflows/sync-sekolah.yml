@@ -9,7 +9,7 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Tarik data dari remote-pusat-db ke main-sekolah-db
+      - name: Tarik Siswa, Guru, dan Mapel dari remote-pusat-db ke main-sekolah-db
         env:
           REMOTE_URL: ${{ secrets.REMOTE_SUPABASE_URL }}
           REMOTE_KEY: ${{ secrets.REMOTE_SERVICE_ROLE_KEY }}
@@ -25,7 +25,7 @@ jobs:
             const mainKey = (process.env.MAIN_KEY || '').trim();
 
             if (!remoteUrl || !remoteKey || !mainUrl || !mainKey) {
-              throw new Error('Ada GitHub Secret yang masih kosong. Cek lagi 4 secret di Settings > Actions.');
+              throw new Error('Ada GitHub Secret yang masih kosong. Cek 4 secret di Settings > Actions.');
             }
 
             const makeHeaders = (key, extra = {}) => ({
@@ -34,69 +34,103 @@ jobs:
               ...extra,
             });
 
-            console.log('1) Membaca dapodik_siswa dari remote-pusat-db...');
-            const res = await fetch(`${remoteUrl}/rest/v1/dapodik_siswa?select=*`, {
-              headers: makeHeaders(remoteKey),
-            });
+            async function syncTable({ sourceTable, targetTable, conflictCol, mapRow, label }) {
+              console.log(`Membaca ${sourceTable} dari remote-pusat-db...`);
+              const res = await fetch(`${remoteUrl}/rest/v1/${sourceTable}?select=*`, {
+                headers: makeHeaders(remoteKey),
+              });
+              if (!res.ok) {
+                throw new Error(`Gagal baca ${sourceTable} (${res.status}): ${await res.text()}`);
+              }
+              const rows = await res.json();
+              const now = new Date().toISOString();
+              const payload = rows.map((r) => ({ ...mapRow(r), source_server: 'remote-pusat-db', synced_at: now }));
 
-            if (!res.ok) {
-              const errText = await res.text();
-              throw new Error(`Gagal baca remote-pusat-db (${res.status}): ${errText}`);
-            }
+              if (payload.length > 0) {
+                const up = await fetch(`${mainUrl}/rest/v1/${targetTable}?on_conflict=${conflictCol}`, {
+                  method: 'POST',
+                  headers: makeHeaders(mainKey, {
+                    'Content-Type': 'application/json',
+                    Prefer: 'resolution=merge-duplicates,return=minimal',
+                  }),
+                  body: JSON.stringify(payload),
+                });
+                if (!up.ok) {
+                  throw new Error(`Gagal upsert ${targetTable} (${up.status}): ${await up.text()}`);
+                }
+              }
 
-            const rows = await res.json();
-            console.log(`Ditemukan ${rows.length} baris siswa di remote-pusat-db.`);
-
-            const now = new Date().toISOString();
-            const payload = rows.map((r) => ({
-              nisn: r.nisn,
-              nama_lengkap: r.nama_lengkap,
-              asal_sekolah: r.asal_sekolah ?? null,
-              tingkat: r.tingkat,
-              status_pusat: r.status_pusat ?? 'AKTIF',
-              source_server: 'remote-pusat-db',
-              synced_at: now,
-            }));
-
-            if (payload.length > 0) {
-              console.log('2) Menyimpan (upsert) ke synced_siswa di main-sekolah-db...');
-              const up = await fetch(`${mainUrl}/rest/v1/synced_siswa?on_conflict=nisn`, {
+              const logRes = await fetch(`${mainUrl}/rest/v1/sync_logs`, {
                 method: 'POST',
                 headers: makeHeaders(mainKey, {
                   'Content-Type': 'application/json',
-                  Prefer: 'resolution=merge-duplicates,return=minimal',
+                  Prefer: 'return=minimal',
                 }),
-                body: JSON.stringify(payload),
+                body: JSON.stringify({
+                  source_db: 'remote-pusat-db',
+                  target_db: 'main-sekolah-db',
+                  table_name: targetTable,
+                  rows_synced: payload.length,
+                  status: 'SUCCESS',
+                  notes: `Pull ${label} via GitHub Actions (${payload.length} baris)`,
+                }),
               });
-
-              if (!up.ok) {
-                const errText = await up.text();
-                throw new Error(`Gagal upsert ke main-sekolah-db (${up.status}): ${errText}`);
+              if (!logRes.ok) {
+                throw new Error(`Gagal catat sync_logs untuk ${targetTable} (${logRes.status}): ${await logRes.text()}`);
               }
+
+              console.log(`OK: ${targetTable} tersinkron ${payload.length} baris.`);
             }
 
-            console.log('3) Mencatat riwayat ke sync_logs...');
-            const logRes = await fetch(`${mainUrl}/rest/v1/sync_logs`, {
-              method: 'POST',
-              headers: makeHeaders(mainKey, {
-                'Content-Type': 'application/json',
-                Prefer: 'return=minimal',
-              }),
-              body: JSON.stringify({
-                source_db: 'remote-pusat-db',
-                target_db: 'main-sekolah-db',
-                rows_synced: payload.length,
-                status: 'SUCCESS',
-                notes: `Pull sync via GitHub Actions (${payload.length} siswa)`,
+            await syncTable({
+              sourceTable: 'dapodik_siswa',
+              targetTable: 'synced_siswa',
+              conflictCol: 'nisn',
+              label: 'data siswa',
+              mapRow: (r) => ({
+                nisn: r.nisn,
+                nama_lengkap: r.nama_lengkap,
+                asal_sekolah: r.asal_sekolah ?? null,
+                tingkat: r.tingkat,
+                kelas: r.kelas ?? null,
+                jurusan: r.jurusan ?? null,
+                jenis_kelamin: r.jenis_kelamin ?? null,
+                tanggal_lahir: r.tanggal_lahir ?? null,
+                status_pusat: r.status_pusat ?? 'AKTIF',
               }),
             });
 
-            if (!logRes.ok) {
-              const errText = await logRes.text();
-              throw new Error(`Gagal catat sync_logs (${logRes.status}): ${errText}`);
-            }
+            await syncTable({
+              sourceTable: 'dapodik_guru',
+              targetTable: 'synced_guru',
+              conflictCol: 'nuptk',
+              label: 'data guru',
+              mapRow: (r) => ({
+                nuptk: r.nuptk,
+                nama_lengkap: r.nama_lengkap,
+                bidang_mapel: r.bidang_mapel,
+                status_kepegawaian: r.status_kepegawaian ?? 'PNS',
+                jenis_kelamin: r.jenis_kelamin ?? null,
+                no_hp: r.no_hp ?? null,
+              }),
+            });
 
-            console.log(`SELESAI! Berhasil sinkronisasi ${payload.length} data siswa.`);
+            await syncTable({
+              sourceTable: 'dapodik_mapel',
+              targetTable: 'synced_mapel',
+              conflictCol: 'kode_mapel',
+              label: 'data mapel & KKM',
+              mapRow: (r) => ({
+                kode_mapel: r.kode_mapel,
+                nama_mapel: r.nama_mapel,
+                kelompok: r.kelompok,
+                kkm: r.kkm ?? 75,
+                jam_per_minggu: r.jam_per_minggu ?? 2,
+                tingkat_cakupan: r.tingkat_cakupan ?? 'X, XI, XII',
+              }),
+            });
+
+            console.log('SELESAI! Seluruh 3 tabel master berhasil disinkronkan.');
           })().catch((err) => {
             console.error(err);
             process.exit(1);
